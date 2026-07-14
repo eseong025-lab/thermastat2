@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="ko" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThermaStat - 온열질환 예방 및 날씨 통계 대시보드</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" onload="triggerMathRender();"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            transition: background 0.5s ease;
+        }
+        .weather-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.04);
+        }
+        /* Range slider styling */
+        input[type="range"]::-webkit-slider-thumb {
+            background: #ff4757;
+            border: 3px solid #ffffff;
+            border-radius: 9999px;
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            -webkit-appearance: none;
+            box-shadow: 0 3px 8px rgba(255, 71, 87, 0.3);
+        }
+        input[type="range"] {
+            background: #e2e8f0;
+            height: 6px;
+            border-radius: 9999px;
+            -webkit-appearance: none;
+        }
+        /* 모바일 터치 스크롤 최적화 */
+        .overflow-x-auto {
+            -webkit-overflow-scrolling: touch;
+        }
+    </style>
+</head>
+<body id="dynamic-body" class="bg-slate-50 text-slate-800 min-h-full flex flex-col">
+
+    <header class="border-b border-slate-100 bg-white/70 sticky top-0 z-50 backdrop-blur-md">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-0 sm:h-16 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0">
+            <div class="flex items-center space-x-2.5">
+                <span class="p-2 bg-rose-50 rounded-xl text-rose-500">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M14 12a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                    </svg>
+                </span>
+                <span class="text-base font-extrabold tracking-tight text-slate-900">Therma<span class="text-rose-500">Stat</span></span>
+            </div>
+            <nav class="flex space-x-1 w-full sm:w-auto justify-center overflow-x-auto pb-1 sm:pb-0">
+                <button onclick="switchTab('dashboard')" id="tab-dashboard" class="px-3 py-1.5 sm:px-3.5 whitespace-nowrap rounded-lg text-xs font-bold transition-all bg-rose-500 text-white shadow-sm">실시간 날씨 예보</button>
+                <button onclick="switchTab('theory')" id="tab-theory" class="px-3 py-1.5 sm:px-3.5 whitespace-nowrap rounded-lg text-xs font-bold transition-all text-slate-500 hover:text-slate-800 hover:bg-slate-100">통계학적 배경</button>
+                <button onclick="switchTab('emergency')" id="tab-emergency" class="px-3 py-1.5 sm:px-3.5 whitespace-nowrap rounded-lg text-xs font-bold transition-all text-slate-500 hover:text-slate-800 hover:bg-slate-100">대처 방안</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-5xl w-full mx-auto px-4 sm:px-6 py-6">
+        
+        <section id="content-dashboard" class="space-y-6">
+            
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <div class="lg:col-span-7 p-5 sm:p-6 rounded-3xl weather-card flex flex-col justify-between relative overflow-hidden">
+                    <div class="absolute -right-8 -top-8 w-48 h-48 bg-amber-200/30 rounded-full blur-3xl pointer-events-none"></div>
+                    
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <span id="weather-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold"></span>
+                                <span id="selected-date-label" class="text-xs text-slate-500 font-medium"></span>
+                            </div>
+                            <h1 id="weather-status-text" class="text-base sm:text-lg font-bold text-slate-900 mt-2">오늘 기후 정보 분석 중...</h1>
+                        </div>
+                        <div id="weather-svg-container" class="w-14 h-14 sm:w-16 sm:h-16 shrink-0 transition-transform duration-300 hover:scale-110">
+                            </div>
+                    </div>
+
+                    <div class="my-6 flex flex-wrap items-baseline gap-2">
+                        <div class="flex items-baseline">
+                            <span id="hero-temp" class="text-5xl sm:text-7xl font-black text-slate-900 font-mono tracking-tighter">--.-</span>
+                            <span class="text-2xl sm:text-3xl font-bold text-slate-800 ml-1">°C</span>
+                        </div>
+                        <div class="sm:ml-6 space-y-0.5 border-l border-slate-200 pl-4 w-full sm:w-auto">
+                            <div class="text-[10px] sm:text-xs text-slate-400">체감 온도 (열지수)</div>
+                            <div class="text-sm sm:text-base font-bold text-slate-800 font-mono"><span id="hero-feel-temp">--.-</span>°C</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 text-center sm:text-left text-xs text-slate-500 border-t border-slate-100 pt-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:space-x-1">
+                            <span class="text-blue-500 font-bold text-[10px] sm:text-xs">최저 기온</span>
+                            <span id="hero-min-temp" class="font-mono text-slate-800 font-semibold text-xs sm:text-sm">--.-°C</span>
+                        </div>
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:space-x-1 border-x border-slate-100 sm:border-none">
+                            <span class="text-red-500 font-bold text-[10px] sm:text-xs">최고 기온</span>
+                            <span id="hero-max-temp" class="font-mono text-slate-800 font-semibold text-xs sm:text-sm">--.-°C</span>
+                        </div>
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:space-x-1">
+                            <span class="text-sky-500 font-bold text-[10px] sm:text-xs">최고 습도</span>
+                            <span id="hero-humidity" class="font-mono text-slate-800 font-semibold text-xs sm:text-sm">--%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 p-5 sm:p-6 rounded-3xl weather-card flex flex-col justify-between relative overflow-hidden">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="text-xs sm:text-sm font-bold text-slate-800 flex items-center space-x-1.5">
+                            <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+                            </svg>
+                            <span>온열 건강 안심 지표</span>
+                        </h2>
+                        <span class="text-[9px] sm:text-[10px] text-slate-400">통계 모델 예측 Result</span>
+                    </div>
+
+                    <div class="my-4 text-center">
+                        <span class="text-[10px] sm:text-[11px] text-slate-400 font-medium block mb-1">오늘 같은 더위에 열사병 피해를 입을 확률</span>
+                        <div class="inline-flex items-baseline justify-center">
+                            <span id="prob-percent" class="text-4xl sm:text-5xl font-black text-rose-500 font-mono tracking-tight">0.0000</span>
+                            <span class="text-lg font-bold text-rose-400 ml-0.5">%</span>
+                        </div>
+                        <div class="mt-2 text-[11px] sm:text-xs font-semibold text-amber-600 bg-amber-50 rounded-lg py-1 px-3 inline-block">
+                            평균 대비 초과 위험도: <span id="relative-risk" class="font-mono font-bold">1.00x</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                            <div id="risk-progress-bar" class="bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 h-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                        <div class="flex justify-between text-[9px] text-slate-400 font-medium px-0.5">
+                            <span>안전</span>
+                            <span>주의</span>
+                            <span>경계</span>
+                            <span class="text-rose-500 font-semibold">매우 위험</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <div class="lg:col-span-7 space-y-6">
+                    
+                    <div class="p-5 sm:p-6 rounded-3xl weather-card space-y-4">
+                        <div class="flex flex-row items-center justify-between border-b border-slate-100 pb-3 gap-2">
+                            <h2 class="text-xs font-black text-slate-700 tracking-wider uppercase flex items-center space-x-1.5">
+                                <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                                </svg>
+                                <span>기온 전망 캘린더</span>
+                            </h2>
+                            <div class="flex items-center space-x-1">
+                                <select id="select-year" class="bg-slate-100/80 border-none text-xs font-bold rounded-lg px-2 py-1 text-slate-700 focus:ring-1 focus:ring-rose-400" onchange="onDateSelectorChange()">
+                                    </select>
+                                <select id="select-month" class="bg-slate-100/80 border-none text-xs font-bold rounded-lg px-2 py-1 text-slate-700 focus:ring-1 focus:ring-rose-400" onchange="onDateSelectorChange()">
+                                    </select>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs">
+                            <div class="text-rose-400 font-bold py-1">일</div>
+                            <div class="text-slate-400 font-bold py-1">월</div>
+                            <div class="text-slate-400 font-bold py-1">화</div>
+                            <div class="text-slate-400 font-bold py-1">수</div>
+                            <div class="text-slate-400 font-bold py-1">목</div>
+                            <div class="text-slate-400 font-bold py-1">금</div>
+                            <div class="text-blue-400 font-bold py-1">토</div>
+                            
+                            <div id="calendar-days-container" class="contents"></div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center text-[9px] text-slate-400 pt-2 border-t border-slate-100 gap-2">
+                            <span>* 다른 달을 선택하면 평균 온도에 맞게 달력이 리셋됩니다.</span>
+                            <div class="flex space-x-2 justify-end">
+                                <span class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1"></span>쾌적</span>
+                                <span class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-yellow-500 mr-1"></span>주의</span>
+                                <span class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-orange-500 mr-1"></span>더움</span>
+                                <span class="flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-red-500 mr-1"></span>위험</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-5 sm:p-6 rounded-3xl weather-card space-y-4">
+                        <h2 class="text-xs font-black text-slate-700 tracking-wider uppercase flex items-center space-x-1.5 border-b border-slate-100 pb-3">
+                            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+                            </svg>
+                            <span>선택한 날짜 기상 세부 조정</span>
+                        </h2>
+
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs">
+                                <span class="text-slate-500 font-medium">최고 기온 조절</span>
+                                <span class="text-red-500 font-bold font-mono"><span id="val-max-temp">--</span>°C</span>
+                            </div>
+                            <input type="range" id="input-max-temp" min="-15" max="45" step="0.5" value="15" 
+                                   class="w-full cursor-pointer py-2" oninput="onSliderChange()">
+                        </div>
+
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs">
+                                <span class="text-slate-500 font-medium">최저 기온 조절</span>
+                                <span class="text-blue-500 font-bold font-mono"><span id="val-min-temp">--</span>°C</span>
+                            </div>
+                            <input type="range" id="input-min-temp" min="-25" max="32" step="0.5" value="10" 
+                                   class="w-full cursor-pointer py-2" oninput="onSliderChange()">
+                        </div>
+
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-xs">
+                                <span class="text-slate-500 font-medium">최대 습도 조절</span>
+                                <span class="text-sky-500 font-bold font-mono"><span id="val-humidity">--</span>%</span>
+                            </div>
+                            <input type="range" id="input-humidity" min="10" max="100" step="1" value="50" 
+                                   class="w-full cursor-pointer py-2" oninput="onSliderChange()">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 space-y-6">
+                    
+                    <div class="p-5 sm:p-6 rounded-3xl weather-card space-y-4">
+                        <h2 class="text-xs font-black text-slate-700 tracking-wider uppercase flex items-center space-x-1.5 border-b border-slate-100 pb-3">
+                            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                            </svg>
+                            <span>대상자 행동 통계 모델 설정</span>
+                        </h2>
+
+                        <div class="space-y-1">
+                            <label class="text-[11px] text-slate-400 font-bold">인구 통계학적 연령 집단</label>
+                            <select id="input-age" class="w-full bg-slate-50/50 border border-slate-200 rounded-xl py-2.5 px-3 text-xs text-slate-700 focus:outline-none focus:border-rose-400" onchange="updateCalculation()">
+                                <option value="young">청장년층 (만 15세 ~ 64세) [기저치]</option>
+                                <option value="child">소아 및 영유아 (안전 취약성 1.5배)</option>
+                                <option value="elderly" selected>고령층 (만 65세 이상, 위험도 4.5배)</option>
+                                <option value="old-elderly">초고령층 (만 80세 이상, 위험도 7.2배)</option>
+                            </select>
+                        </div>
+
+                        <div class="space-y-1">
+                            <label class="text-[11px] text-slate-400 font-bold">더위 노출 상태 및 노동 환경</label>
+                            <select id="input-activity" class="w-full bg-slate-50/50 border border-slate-200 rounded-xl py-2.5 px-3 text-xs text-slate-700 focus:outline-none focus:border-rose-400" onchange="updateCalculation()">
+                                <option value="indoor">에어컨이 가동되는 쾌적한 실내</option>
+                                <option value="indoor-noac">냉방장치가 없는 밀폐된 실내</option>
+                                <option value="outdoor-light">일상적인 수준의 가벼운 외출</option>
+                                <option value="outdoor-heavy" selected>정오 시간대 실외 격렬한 노동 / 작업 / 운동</option>
+                            </select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="text-[11px] text-slate-400 font-bold">만성 기저질환 지표</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="flex items-center space-x-2 bg-slate-50/50 p-2.5 rounded-xl border border-slate-200 cursor-pointer text-xs transition hover:bg-slate-50">
+                                    <input type="checkbox" id="disease-cardio" class="rounded bg-white border-slate-300 text-rose-500 focus:ring-0" onchange="updateCalculation()" checked>
+                                    <span class="text-slate-600 font-medium">심혈관계 질환</span>
+                                </label>
+                                <label class="flex items-center space-x-2 bg-slate-50/50 p-2.5 rounded-xl border border-slate-200 cursor-pointer text-xs transition hover:bg-slate-50">
+                                    <input type="checkbox" id="disease-renal" class="rounded bg-white border-slate-300 text-rose-500 focus:ring-0" onchange="updateCalculation()">
+                                    <span class="text-slate-600 font-medium">신장/당뇨 질환</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="alert-card" class="p-4 rounded-3xl border flex items-start space-x-3 transition-all duration-300">
+                        <span id="alert-icon" class="p-2 bg-slate-100 rounded-2xl text-slate-600 shrink-0">
+                            </span>
+                        <div class="space-y-0.5">
+                            <h3 id="alert-title" class="text-xs font-extrabold text-slate-800">분석 대기 중</h3>
+                            <p id="alert-desc" class="text-[11px] text-slate-500">지정한 날씨 조건의 보건 예방 가이드라인이 이곳에 활성화됩니다.</p>
+                        </div>
+                    </div>
+
+                    <div class="p-5 sm:p-6 rounded-3xl weather-card space-y-4">
+                        <div class="flex flex-row items-center justify-between border-b border-slate-100 pb-2.5 gap-2">
+                            <div>
+                                <h2 class="text-xs font-black text-slate-700 tracking-wider uppercase flex items-center space-x-1.5">
+                                    <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                                    </svg>
+                                    <span id="chart-card-title">통계 분석 시각화</span>
+                                </h2>
+                            </div>
+                            
+                            <div class="inline-flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-bold shrink-0">
+                                <button id="btn-show-weekly" onclick="toggleActiveChart('weekly')" class="px-2.5 py-1 rounded-md transition bg-white text-slate-800 shadow-xs">주간 흐름</button>
+                                <button id="btn-show-normal" onclick="toggleActiveChart('normal')" class="px-2.5 py-1 rounded-md transition text-slate-500 hover:text-slate-800">정규 분포</button>
+                            </div>
+                        </div>
+
+                        <div id="weekly-chart-wrapper" class="relative h-40 sm:h-48 w-full max-w-full overflow-hidden">
+                            <canvas id="weeklyChart"></canvas>
+                        </div>
+
+                        <div id="normal-chart-wrapper" class="relative h-40 sm:h-48 w-full max-w-full overflow-hidden hidden">
+                            <canvas id="normalChart"></canvas>
+                        </div>
+
+                        <div id="normal-stats-panel" class="hidden bg-slate-50/70 p-3 rounded-2xl border border-slate-100 text-[11px] text-slate-600 space-y-1 font-medium">
+                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                <span class="pr-2">선택월 최고기온 평균(μ)</span>
+                                <span class="font-bold text-slate-800 shrink-0" id="stat-mean-val">30.5°C</span>
+                            </div>
+                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                <span>오늘 기온의 z-표준점수</span>
+                                <span class="font-bold text-rose-500 shrink-0" id="stat-z-val">1.00</span>
+                            </div>
+                            <div class="flex justify-between pt-0.5">
+                                <span class="pr-2">오늘 이상 기후 발생 확률 P(X ≥ T)</span>
+                                <span class="font-bold text-violet-600 shrink-0" id="stat-tail-prob">15.87%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+        </section>
+
+        <section id="content-theory" class="hidden space-y-6">
+            <div class="p-5 sm:p-8 rounded-3xl weather-card space-y-6 bg-white">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-black text-slate-900 border-b border-slate-100 pb-3">고등학교 [확률과 통계] 연계 수리적 분석 모델 해설</h2>
+                    <p class="text-slate-500 mt-2 text-xs sm:text-sm leading-relaxed">
+                        본 시뮬레이터에 적용된 통계 알고리즘은 실제 의학 통계 및 기상 역학조사 데이터의 연산 방식을 고교 교과과정에 맞추어 수학적으로 정립한 모델입니다.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    
+                    <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-3 overflow-hidden">
+                        <div class="flex justify-between items-center flex-wrap gap-1">
+                            <span class="text-[10px] font-bold text-rose-500 uppercase tracking-widest font-mono">MODEL 01</span>
+                            <span class="text-[10px] bg-rose-50 text-rose-600 px-2 py-0.5 rounded font-bold">조건부확률 & 승산(Odds)</span>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-800">로지스틱(Sigmoid) 비선형 반응 모델</h3>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            특정 기온 환경 조건 $A$가 주어졌을 때, 온열질환 환자가 발병하는 사건 $B$의 조건부확률을 $p = P(B|A)$라 합시다. 이때 사건 $B$가 일어나지 않을 여사건의 확률은 $1-p$가 됩니다. 
+                        </p>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            의학 및 보건 통계에서는 단순 발생 확률 대신 <strong>'승산(Odds)'</strong>을 평가지표로 사용합니다.
+                        </p>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200/60 font-mono text-xs text-center text-rose-600 font-bold overflow-x-auto max-w-full">
+                            $$\text{Odds} = \frac{p}{1-p} = \frac{P(B|A)}{1-P(B|A)}$$
+                        </div>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">
+                            기온($T$)이 한계점을 넘어 상승함에 따라 이 승산에 자연로그를 취한 값(Logit)이 일차함수의 형태($z$)로 선형적 비례 관계를 띱니다. 이를 $P(B|A)$에 대해 다시 정리하면 로지스틱 함수가 유도됩니다.
+                        </p>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200/60 font-mono text-xs text-center text-slate-800 font-bold overflow-x-auto max-w-full">
+                            $$\ln\left(\frac{p}{1-p}\right) = z \implies p = \frac{1}{1 + e^{-z}}$$
+                        </div>
+                    </div>
+
+                    <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-3 overflow-hidden">
+                        <div class="flex justify-between items-center flex-wrap gap-1">
+                            <span class="text-[10px] font-bold text-sky-500 uppercase tracking-widest font-mono">MODEL 02</span>
+                            <span class="text-[10px] bg-sky-50 text-sky-600 px-2 py-0.5 rounded font-bold">상대위험도 & 초과위험도</span>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-800">역학적 초과 및 상대 위험도 분석</h3>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            폭염에 의한 보건 위해성을 평가할 때, 가장 안정한 평시 기온 상태($22^\circ\text{C}$)일 때의 발병 사건을 $A_0$, 현재 폭염 노출 기온 상태일 때의 발병 사건을 $A_1$, 실제 손상을 입게 되는 사건을 $B$라 합시다.
+                        </p>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200/60 font-mono text-xs text-center text-sky-600 font-bold overflow-x-auto max-w-full">
+                            $$\text{상대위험도 } (RR) = \frac{P(B|A_1)}{P(B|A_0)}$$
+                        </div>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            상대위험도($RR$)는 기저 확률 조건 대비 극단 상황에서의 위험 기댓값의 비율입니다. 여기에 1을 차감함으로써 순수 폭염 노출 요인만으로 초과 증폭된 확률 비인 <strong>'역학적 초과 위험도($ERR$)'</strong>를 정의합니다.
+                        </p>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200/60 font-mono text-xs text-center text-slate-800 font-bold overflow-x-auto max-w-full">
+                            $$\text{초과위험도 } (ERR) = RR - 1 = \frac{P(B|A_1) - P(B|A_0)}{P(B|A_0)}$$
+                        </div>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">
+                            이를 통해 고령층이나 외부 고강도 근로 시, 단순 기온 대비 초과하여 증가하는 생명 리스크의 크기를 조건부확률로 설명해 줍니다.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="content-emergency" class="hidden space-y-6">
+            <div class="p-5 sm:p-8 rounded-3xl weather-card space-y-6 bg-white">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-black text-slate-900 border-b border-slate-100 pb-3">온열질환(열사병·열탈진) 응급 대처 가이드라인</h2>
+                    <p class="text-slate-500 mt-2 text-xs sm:text-sm leading-relaxed">
+                        폭염에 무방비 노출되어 어지러움, 고열, 두통 등의 온열질환 증상이 발생했을 때 생명을 지키기 위한 핵심 행동 수칙입니다. 
+                        <strong>대처의 최우선 순위는 환자의 '의식 유무' 판별입니다.</strong>
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    
+                    <div class="p-5 sm:p-6 rounded-2xl bg-rose-50/50 border border-rose-100 space-y-4">
+                        <div class="flex items-center space-x-2">
+                            <span class="px-3 py-1 bg-rose-500 text-white text-[11px] font-black rounded-lg">위급 상황</span>
+                            <h3 class="text-sm sm:text-base font-bold text-rose-700">환자의 의식이 없는 경우</h3>
+                        </div>
+                        
+                        <p class="text-xs text-rose-800 font-medium">
+                            🚨 즉각적인 대처가 필요한 심각한 열사병 상태입니다. 지체 없이 아래 행동을 취해야 합니다.
+                        </p>
+
+                        <div class="space-y-3 pt-2">
+                            <div class="flex items-start space-x-3">
+                                <span class="flex items-center justify-center w-5 h-5 bg-rose-200 text-rose-700 rounded-full text-2xs font-extrabold shrink-0 mt-0.5">1</span>
+                                <div class="text-xs text-slate-700">
+                                    <strong class="text-rose-600 block">즉시 119 구급대 신고</strong>
+                                    주변 사람에게 요청하거나 직접 119에 전화를 걸어 신속히 신고합니다.
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-3">
+                                <span class="flex items-center justify-center w-5 h-5 bg-rose-200 text-rose-700 rounded-full text-2xs font-extrabold shrink-0 mt-0.5">2</span>
+                                <div class="text-xs text-slate-700">
+                                    <strong class="text-rose-600 block">물 섭취 절대 금지 (기도 폐쇄 위험)</strong>
+                                    의식이 없는 환자에게 물이나 음료를 먹이면 질식할 수 있으므로 절대 강제로 먹여서는 안 됩니다.
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-3">
+                                <span class="flex items-center justify-center w-5 h-5 bg-rose-200 text-rose-700 rounded-full text-2xs font-extrabold shrink-0 mt-0.5">3</span>
+                                <div class="text-xs text-slate-700">
+                                    <strong class="text-rose-600 block">시원한 곳으로 이동 및 신체 냉각</strong>
+                                    환자를 그늘이나 에어컨이 작동하는 실내로 옮긴 후, 옷을 느슨하게 하고 목, 겨드랑이에 시원한 물을 적신 수건이나 얼음을 대어 몸을 식혀줍니다.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-5 sm:p-6 rounded-2xl bg-emerald-50/50 border border-emerald-100 space-y-4">
+                        <div class="flex items-center space-x-2">
+                            <span class="px-3 py-1 bg-emerald-500 text-white text-[11px] font-black rounded-lg">안심 대처</span>
+                            <h3 class="text-sm sm:text-base font-bold text-emerald-700">환자의 의식이 있는 경우</h3>
+                        </div>
+
+                        <p class="text-xs text-emerald-800 font-medium">
+                            💧 환자의 의식이 뚜렷하다면 열탈진(일사병)의 위험이 높으며 적절한 조치로 조기 회복이 가능합니다.
+                        </p>
+
+                        <div class="space-y-3 pt-2">
+                            <div class="flex items-start space-x-3">
+                                <span class="flex items-center justify-center w-5 h-5 bg-emerald-200 text-emerald-700 rounded-full text-2xs font-extrabold shrink-0 mt-0.5">1</span>
+                                <div class="text-xs text-slate-700">
+                                    <strong class="text-emerald-600 block">시원한 그늘이나 실내로 환자 대피</strong>
+                                    통풍이 잘되는 그늘이나 선풍기, 에어컨이 작동하는 안락한 실내 구역으로 환자를 이동시킵니다.
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-3">
+                                <span class="flex items-center justify-center w-5 h-5 bg-emerald-200 text-emerald-700 rounded-full text-2xs font-extrabold shrink-0 mt-0.5">2</span>
+                                <div class="text-xs text-slate-700">
+                                    <strong class="text-emerald-600 block">의복 완화 및 체온 조절</strong>
+                                    꽉 조이는 단추, 벨트 등을 풀고 시원한 물을 몸에 뿌리거나 젖은 타월로 피부 표면 온도를 낮추어 줍니다.
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-3">
+                                <span class="flex items-center justify-center w-5 h-5 bg-emerald-200 text-emerald-700 rounded-full text-2xs font-extrabold shrink-0 mt-0.5">3</span>
+                                <div class="text-xs text-slate-700">
+                                    <strong class="text-emerald-600 block">수분 및 전해질 공급</strong>
+                                    시원한 물이나 이온 음료를 조금씩 자주 나누어 마시게 합니다. (카페인 음료는 탈수를 유발하므로 금지합니다.)
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-3.5">
+                    <h3 class="text-sm font-bold text-slate-800 flex items-center space-x-1.5">
+                        <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span>온열질환 상식 및 안전 상식</span>
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                        <div class="p-3 bg-white rounded-xl border border-slate-100 space-y-1">
+                            <strong class="text-slate-800 block">습도가 왜 중요한가요?</strong>
+                            <p class="text-slate-500 leading-relaxed text-[11px]">
+                                공기 중 습도가 높으면 땀이 증발하지 못해 몸속 열을 밖으로 내보낼 수 없습니다. 이로 인해 체온 조절 한계가 찾아와 실외 활동 시 더욱 위험해집니다.
+                            </p>
+                        </div>
+                        <div class="p-3 bg-white rounded-xl border border-slate-100 space-y-1">
+                            <strong class="text-slate-800 block">무조건 물만 먹어도 될까요?</strong>
+                            <p class="text-slate-500 leading-relaxed text-[11px]">
+                                심하게 땀을 흘린 상황에서 순수한 물만 너무 많이 마시면 저나트륨혈증이 발생해 더 큰 이상이 올 수 있습니다. 소금물이나 이온 음료를 함께 섭취하는 것이 좋습니다.
+                            </p>
+                        </div>
+                        <div class="p-3 bg-white rounded-xl border border-slate-100 space-y-1">
+                            <strong class="text-slate-800 block">열탈진 vs 열사병의 차이</strong>
+                            <p class="text-slate-500 leading-relaxed text-[11px]">
+                                땀을 많이 흘리며 축 처지는 것은 <strong>열탈진</strong>, 체온이 40°C 이상으로 급증하면서 정신을 잃고 땀이 나지 않는 초고위험 상태를 <strong>열사병</strong>이라고 부릅니다.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="border-t border-slate-100 py-6 bg-white text-center text-[10px] text-slate-400 px-4">
+        <p>© 2026 ThermaStat. 인체 기상 생리학 역학 가중치를 적용한 예방 통계 대시보드입니다.</p>
+    </footer>
+
+    <script>
+        let currentTab = 'dashboard';
+        let weeklyChartInstance = null;
+        let normalChartInstance = null;
+        let activeChartType = 'weekly';
+
+        let selectedYear = 2026;
+        let selectedMonth = 7;
+        let selectedDay = 14;
+        let customCalendarStorage = {};
+
+        const climateAverages = {
+            1: { avgMax: 2.0, avgMin: -6.0, humidity: 55, stdDev: 3.2 },
+            2: { avgMax: 5.0, avgMin: -4.0, humidity: 55, stdDev: 3.0 },
+            3: { avgMax: 11.0, avgMin: 1.0, humidity: 58, stdDev: 2.8 },
+            4: { avgMax: 18.0, avgMin: 7.0, humidity: 56, stdDev: 2.6 },
+            5: { avgMax: 24.0, avgMin: 13.0, humidity: 60, stdDev: 2.4 },
+            6: { avgMax: 27.5, avgMin: 18.5, humidity: 68, stdDev: 2.3 },
+            7: { avgMax: 30.5, avgMin: 22.5, humidity: 78, stdDev: 2.5 },
+            8: { avgMax: 31.5, avgMin: 23.0, humidity: 76, stdDev: 2.4 },
+            9: { avgMax: 27.0, avgMin: 17.0, humidity: 70, stdDev: 2.2 },
+            10: { avgMax: 20.0, avgMin: 10.0, humidity: 63, stdDev: 2.5 },
+            11: { avgMax: 12.0, avgMin: 3.0, humidity: 60, stdDev: 2.8 },
+            12: { avgMax: 4.0, avgMin: -3.0, humidity: 57, stdDev: 3.1 }
+        };
+
+        function triggerMathRender() {
+            if (typeof renderMathInElement === 'function') {
+                renderMathInElement(document.body, {
+                    delimiters: [
+                        {left: '$$', right: '$$', display: true},
+                        {left: '$', right: '$', display: false}
+                    ],
+                    throwOnError : false
+                });
+            }
+        }
+
+        function switchTab(tabId) {
+            currentTab = tabId;
+            ['dashboard', 'theory', 'emergency'].forEach(t => {
+                const content = document.getElementById(`content-${t}`);
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tabId) {
+                    content.classList.remove('hidden');
+                    btn.className = "px-3 py-1.5 sm:px-3.5 whitespace-nowrap rounded-lg text-xs font-bold transition-all bg-rose-500 text-white shadow-sm";
+                } else {
+                    content.classList.add('hidden');
+                    btn.className = "px-3 py-1.5 sm:px-3.5 whitespace-nowrap rounded-lg text-xs font-bold transition-all text-slate-500 hover:text-slate-800 hover:bg-slate-100";
+                }
+            });
+            if(tabId === 'theory') {
+                setTimeout(triggerMathRender, 50);
+            }
+        }
+
+        function initSelectors() {
+            const yearSel = document.getElementById('select-year');
+            const monthSel = document.getElementById('select-month');
+            
+            yearSel.innerHTML = '';
+            for(let y=2024; y<=2028; y++) {
+                const opt = document.createElement('option');
+                opt.value = y; opt.textContent = `${y}년`;
+                if(y === selectedYear) opt.selected = true;
+                yearSel.appendChild(opt);
+            }
+            
+            monthSel.innerHTML = '';
+            for(let m=1; m<=12; m++) {
+                const opt = document.createElement('option');
+                opt.value = m; opt.textContent = `${m}월`;
+                if(m === selectedMonth) opt.selected = true;
+                monthSel.appendChild(opt);
+            }
+            renderCalendarGrid();
+        }
+
+        function onDateSelectorChange() {
+            selectedYear = parseInt(document.getElementById('select-year').value);
+            selectedMonth = parseInt(document.getElementById('select-month').value);
+            selectedDay = 1; 
+            renderCalendarGrid();
+            selectCalendarDay(selectedDay);
+        }
+
+        function renderCalendarGrid() {
+            const container = document.getElementById('calendar-days-container');
+            container.innerHTML = '';
+            
+            const firstDayIndex = new Date(selectedYear, selectedMonth - 1, 1).getDay();
+            const totalDays = new Date(selectedYear, selectedMonth, 0).getDate();
+            
+            for(let i=0; i<firstDayIndex; i++) {
+                const blank = document.createElement('div');
+                container.appendChild(blank);
+            }
+            
+            const clim = climateAverages[selectedMonth];
+            
+            for(let d=1; d<=totalDays; d++) {
+                const storageKey = `${selectedYear}-${selectedMonth}-${d}`;
+                if (!customCalendarStorage[storageKey]) {
+                    const daySeed = (d * 73) % 100;
+                    const devFactor = (daySeed - 50) / 25; 
+                    const maxT = clim.avgMax + (devFactor * clim.stdDev * 1.2);
+                    const minT = clim.avgMin + (devFactor * clim.stdDev * 0.8);
+                    const hum = Math.min(100, Math.max(20, clim.humidity + Math.round(devFactor * 10)));
+                    
+                    customCalendarStorage[storageKey] = {
+                        maxTemp: parseFloat(maxT.toFixed(1)),
+                        minTemp: parseFloat(minT.toFixed(1)),
+                        humidity: Math.round(hum)
+                    };
+                }
+                
+                const dayConfig = customCalendarStorage[storageKey];
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.id = `cal-day-${d}`;
+                btn.onclick = () => selectCalendarDay(d);
+                
+                let heatIndex = calculateHI(dayConfig.maxTemp, dayConfig.humidity);
+                let bgStyle = 'bg-slate-100 hover:bg-slate-200 text-slate-700';
+                
+                if (heatIndex >= 38) bgStyle = 'bg-red-500 text-white hover:bg-red-600';
+                else if (heatIndex >= 32) bgStyle = 'bg-orange-400 text-white hover:bg-orange-500';
+                else if (heatIndex >= 28) bgStyle = 'bg-amber-400 text-slate-900 hover:bg-amber-500';
+                else bgStyle = 'bg-emerald-400 text-white hover:bg-emerald-500';
+                
+                btn.className = `p-2 font-mono rounded-xl font-bold transition flex flex-col items-center justify-between min-h-[46px] ${bgStyle}`;
+                
+                const dayLabel = document.createElement('span');
+                dayLabel.className = 'text-[10px] block opacity-90';
+                dayLabel.textContent = d;
+                
+                const tempLabel = document.createElement('span');
+                tempLabel.className = 'text-[9px] font-black block tracking-tighter mt-0.5';
+                tempLabel.textContent = `${Math.round(dayConfig.maxTemp)}°`;
+                
+                btn.appendChild(dayLabel);
+                btn.appendChild(tempLabel);
+                container.appendChild(btn);
+            }
+        }
+
+        function selectCalendarDay(day) {
+            const oldBtn = document.getElementById(`cal-day-${selectedDay}`);
+            if(oldBtn) oldBtn.classList.remove('ring-4', 'ring-indigo-600/70', 'scale-105', 'z-10');
+            
+            selectedDay = day;
+            const newBtn = document.getElementById(`cal-day-${selectedDay}`);
+            if(newBtn) newBtn.classList.add('ring-4', 'ring-indigo-600/70', 'scale-105', 'z-10');
+            
+            const storageKey = `${selectedYear}-${selectedMonth}-${selectedDay}`;
+            const config = customCalendarStorage[storageKey];
+            
+            document.getElementById('input-max-temp').value = config.maxTemp;
+            document.getElementById('input-min-temp').value = config.minTemp;
+            document.getElementById('input-humidity').value = config.humidity;
+            
+            syncSliderLabels(config.maxTemp, config.minTemp, config.humidity);
+            updateCalculation();
+        }
+
+        function syncSliderLabels(maxT, minT, hum) {
+            document.getElementById('val-max-temp').textContent = maxT;
+            document.getElementById('val-min-temp').textContent = minT;
+            document.getElementById('val-humidity').textContent = hum;
+        }
+
+        function onSliderChange() {
+            const maxT = parseFloat(document.getElementById('input-max-temp').value);
+            const minT = parseFloat(document.getElementById('input-min-temp').value);
+            const hum = parseInt(document.getElementById('input-humidity').value);
+            
+            syncSliderLabels(maxT, minT, hum);
+            
+            const storageKey = `${selectedYear}-${selectedMonth}-${selectedDay}`;
+            customCalendarStorage[storageKey] = { maxTemp: maxT, minTemp: minT, humidity: hum };
+            
+            const dayBtn = document.getElementById(`cal-day-${selectedDay}`);
+            if(dayBtn) {
+                const tempLabel = dayBtn.querySelector('span:nth-child(2)');
+                if(tempLabel) tempLabel.textContent = `${Math.round(maxT)}°`;
+                
+                let heatIndex = calculateHI(maxT, hum);
+                dayBtn.className = dayBtn.className.replace(/bg-\w+-\d+/g, '').replace('bg-slate-100', '');
+                
+                let bgStyle = 'bg-slate-100';
+                if (heatIndex >= 38) bgStyle = 'bg-red-500 text-white';
+                else if (heatIndex >= 32) bgStyle = 'bg-orange-400 text-white';
+                else if (heatIndex >= 28) bgStyle = 'bg-amber-400 text-slate-900';
+                else bgStyle = 'bg-emerald-400 text-white';
+                
+                dayBtn.className += ` ${bgStyle}`;
+            }
+            updateCalculation();
+        }
+
+        function calculateHI(T, R) {
+            if (T < 20) return T; 
+            const c1 = -42.379, c2 = 2.04901523, c3 = 10.14333127, c4 = -0.22475541;
+            const c5 = -0.00683783, c6 = -0.05481717, c7 = 0.00122874, c8 = 0.00085282, c9 = -0.00000199;
+            return c1 + c2*T + c3*R + c4*T*R + c5*T*T + c6*R*R + c7*T*T*R + c8*T*R*R + c9*T*T*R*R;
+        }
+
+        function getZScore(X, mu, sigma) {
+            return (X - mu) / sigma;
+        }
+
+        function getTailProbability(z) {
+            const t = 1.0 / (1.0 + 0.2316419 * Math.abs(z));
+            const d = 0.39894228 * Math.exp(-z * z / 2.0);
+            const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+            return z >= 0 ? p : 1.0 - p;
+        }
+
+        function updateCalculation() {
+            const storageKey = `${selectedYear}-${selectedMonth}-${selectedDay}`;
+            const config = customCalendarStorage[storageKey];
+            
+            document.getElementById('selected-date-label').textContent = `${selectedYear}년 ${selectedMonth}월 ${selectedDay}일 기준`;
+            document.getElementById('hero-temp').textContent = config.maxTemp.toFixed(1);
+            document.getElementById('hero-min-temp').textContent = `${config.minTemp.toFixed(1)}°C`;
+            document.getElementById('hero-max-temp').textContent = `${config.maxTemp.toFixed(1)}°C`;
+            document.getElementById('hero-humidity').textContent = `${config.humidity}%`;
+            
+            let feelT = calculateHI(config.maxTemp, config.humidity);
+            document.getElementById('hero-feel-temp').textContent = feelT.toFixed(1);
+            
+            const clim = climateAverages[selectedMonth];
+            let z = getZScore(config.maxTemp, clim.avgMax, clim.stdDev);
+            let tailP = getTailProbability(z);
+            
+            document.getElementById('stat-mean-val').textContent = `${clim.avgMax.toFixed(1)}°C`;
+            document.getElementById('stat-z-val').textContent = z.toFixed(2);
+            document.getElementById('stat-tail-prob').textContent = `${(tailP * 100).toFixed(2)}%`;
+            
+            let baseLinear = 0.04 * (feelT - 23);
+            if (feelT < 23) baseLinear = 0.001;
+            
+            let ageGroup = document.getElementById('input-age').value;
+            let activity = document.getElementById('input-activity').value;
+            let isCardio = document.getElementById('disease-cardio').checked;
+            let isRenal = document.getElementById('disease-renal').checked;
+            
+            let weight = 1.0;
+            if(ageGroup === 'child') weight *= 1.5;
+            if(ageGroup === 'elderly') weight *= 4.5;
+            if(ageGroup === 'old-elderly') weight *= 7.2;
+            
+            if(activity === 'indoor-noac') weight *= 2.0;
+            if(activity === 'outdoor-light') weight *= 1.3;
+            if(activity === 'outdoor-heavy') weight *= 5.8;
+            if(activity === 'indoor') weight *= 0.15;
+            
+            if(isCardio) weight *= 2.1;
+            if(isRenal) weight *= 1.8;
+            
+            let logitZ = -5.8 + baseLinear * weight;
+            let finalProb = 1.0 / (1.0 + Math.exp(-logitZ));
+            let finalProbPercent = finalProb * 100;
+            
+            document.getElementById('prob-percent').textContent = finalProbPercent.toFixed(4);
+            
+            let baselineProb = 1.0 / (1.0 + Math.exp(-5.8));
+            let rr = finalProb / baselineProb;
+            document.getElementById('relative-risk').textContent = `${rr.toFixed(2)}x`;
+            
+            let progress = Math.min(100, Math.max(2, finalProbPercent * 25));
+            const pBar = document.getElementById('risk-progress-bar');
+            pBar.style.width = `${progress}%`;
+            
+            let badge = document.getElementById('weather-badge');
+            let statusText = document.getElementById('weather-status-text');
+            
+            if(feelT >= 36) {
+                badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-600";
+                badge.textContent = "폭염 경보급";
+                statusText.textContent = "극심한 고온 다습 환경, 생명 징후 관측 피크";
+                setAlert('danger');
+            } else if(feelT >= 31) {
+                badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-600";
+                badge.textContent = "폭염 주의보급";
+                statusText.textContent = "지속 노출 시 온열 탈진 확률 급격히 증가";
+                setAlert('warning');
+            } else if(feelT >= 25) {
+                badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-600";
+                badge.textContent = "여름철 더위";
+                statusText.textContent = "통상적인 여름 날씨이나 노동 환경에 주의 요구";
+                setAlert('caution');
+            } else {
+                badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-600";
+                badge.textContent = "쾌적/안전";
+                statusText.textContent = "기온 요인으로 인한 열 건강 리스크 안전 지대";
+                setAlert('safe');
+            }
+            
+            updateWeatherIcon(feelT, config.humidity);
+            renderCharts();
+        }
+
+        function setAlert(level) {
+            const card = document.getElementById('alert-card');
+            const icon = document.getElementById('alert-icon');
+            const title = document.getElementById('alert-title');
+            const desc = document.getElementById('alert-desc');
+            
+            if(level === 'danger') {
+                card.className = "p-4 rounded-3xl border border-red-200 bg-red-50/60 flex items-start space-x-3";
+                icon.className = "p-2 bg-red-100 rounded-2xl text-red-600 shrink-0";
+                icon.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`;
+                title.textContent = "위급 상황: 즉각 실외 활동 중단 코칭";
+                desc.textContent = "열사병 발생 위험 최고조. 12시~17시 야외 작업 전면 금지, 의식 저하 시 즉시 119 구급 신고 및 신체 냉각 조치 필수.";
+            } else if(level === 'warning') {
+                card.className = "p-4 rounded-3xl border border-orange-200 bg-orange-50/60 flex items-start space-x-3";
+                icon.className = "p-2 bg-orange-100 rounded-2xl text-orange-600 shrink-0";
+                icon.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+                title.textContent = "경계 조치: 전해질 공급 규칙화";
+                desc.textContent = "실외 근로 시 매시간 15분 이상의 그늘 휴식을 의무화하며, 맹물 대신 이온 음료나 소금물 섭취로 저나트륨혈증을 방지하십시오.";
+            } else if(level === 'caution') {
+                card.className = "p-4 rounded-3xl border border-amber-200 bg-amber-50/60 flex items-start space-x-3";
+                icon.className = "p-2 bg-amber-100 rounded-2xl text-amber-500 shrink-0";
+                icon.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
+                title.textContent = "주의 정보: 고령자 예찰 활동 활성화";
+                desc.textContent = "노약자 및 기저질환자는 냉방 장치가 없는 실내 밀폐 구역에 장시간 체류하지 않도록 정기적인 건강 모니터링이 권장됩니다.";
+            } else {
+                card.className = "p-4 rounded-3xl border border-emerald-200 bg-emerald-50/60 flex items-start space-x-3";
+                icon.className = "p-2 bg-emerald-100 rounded-2xl text-emerald-500 shrink-0";
+                icon.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4"></path></svg>`;
+                title.textContent = "상태 양호: 일상적 건강 관리";
+                desc.textContent = "통계적 온열 질환 위험 수준이 기본 기저치 이하입니다. 가벼운 수분 보충과 일반적인 위생 수칙 준수로 충분합니다.";
+            }
+        }
+
+        function updateWeatherIcon(feelT, hum) {
+            const wrapper = document.getElementById('weather-svg-container');
+            wrapper.innerHTML = '';
+            
+            let strokeColor = '#f59e0b'; 
+            if (feelT >= 36) strokeColor = '#ef4444';
+            else if (feelT >= 31) strokeColor = '#f97316';
+            else if (feelT < 25) strokeColor = '#10b981';
+            
+            let svgContent = '';
+            if (hum > 75) {
+                svgContent = `<svg class="w-full h-full" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 17.58A7 7 0 0 0 12 10a7 7 0 0 0-8 7.58"></path><path d="M12 14v6"></path><path d="M12 10V4"></path><circle cx="12" cy="3" r="1" fill="${strokeColor}"></circle></svg>`;
+            } else {
+                svgContent = `<svg class="w-full h-full" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5" fill="${strokeColor === '#ef4444'?'rgba(239,68,68,0.1)': 'transparent'}"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>`;
+            }
+            wrapper.innerHTML = svgContent;
+        }
+
+        function toggleActiveChart(type) {
+            activeChartType = type;
+            const wBtn = document.getElementById('btn-show-weekly');
+            const nBtn = document.getElementById('btn-show-normal');
+            const wWrap = document.getElementById('weekly-chart-wrapper');
+            const nWrap = document.getElementById('normal-chart-wrapper');
+            const sPanel = document.getElementById('normal-stats-panel');
+            
+            if(type === 'weekly') {
+                wBtn.className = "px-2.5 py-1 rounded-md transition bg-white text-slate-800 shadow-xs";
+                nBtn.className = "px-2.5 py-1 rounded-md transition text-slate-500 hover:text-slate-800";
+                wWrap.classList.remove('hidden');
+                nWrap.classList.add('hidden');
+                sPanel.classList.add('hidden');
+            } else {
+                nBtn.className = "px-2.5 py-1 rounded-md transition bg-white text-slate-800 shadow-xs";
+                wBtn.className = "px-2.5 py-1 rounded-md transition text-slate-500 hover:text-slate-800";
+                nWrap.classList.remove('hidden');
+                wWrap.classList.add('hidden');
+                sPanel.classList.remove('hidden');
+            }
+            renderCharts();
+        }
+
+        function renderCharts() {
+            if (currentTab !== 'dashboard') return;
+            
+            const storageKey = `${selectedYear}-${selectedMonth}-${selectedDay}`;
+            const centerConfig = customCalendarStorage[storageKey];
+            const totalDays = new Date(selectedYear, selectedMonth, 0).getDate();
+            
+            if(activeChartType === 'weekly') {
+                let startDay = Math.max(1, selectedDay - 3);
+                let endDay = Math.min(totalDays, selectedDay + 3);
+                
+                let labels = [];
+                let tempArr = [];
+                let riskArr = [];
+                
+                for(let d = startDay; d <= endDay; d++) {
+                    labels.push(`${d}일`);
+                    const k = `${selectedYear}-${selectedMonth}-${d}`;
+                    let conf = customCalendarStorage[k] || centerConfig;
+                    tempArr.push(conf.maxTemp);
+                    
+                    let hi = calculateHI(conf.maxTemp, conf.humidity);
+                    let baseL = feelT => feelT < 23 ? 0.001 : 0.04 * (feelT - 23);
+                    let lz = -5.8 + baseL(hi) * 4.5;
+                    let p = 1.0 / (1.0 + Math.exp(-lz));
+                    riskArr.push(parseFloat((p * 100).toFixed(4)));
+                }
+                
+                if(weeklyChartInstance) weeklyChartInstance.destroy();
+                
+                const ctx = document.getElementById('weeklyChart').getContext('2d');
+                weeklyChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: '최고 기온 (°C)',
+                                data: tempArr,
+                                borderColor: '#ef4444',
+                                backgroundColor: 'rgba(239, 68, 68, 0.05)',
+                                borderWidth: 2.5,
+                                tension: 0.35,
+                                yAxisID: 'yTemp',
+                                pointRadius: 3
+                            },
+                            {
+                                label: '위험 지수 (%)',
+                                data: riskArr,
+                                borderColor: '#8b5cf6',
+                                backgroundColor: 'transparent',
+                                borderWidth: 2,
+                                borderDash: [4, 4],
+                                tension: 0.2,
+                                yAxisID: 'yRisk',
+                                pointRadius: 3
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { font: { size: 9 } } },
+                            yTemp: {
+                                type: 'linear',
+                                position: 'left',
+                                title: { display: true, text: '기온 (°C)', color: '#ef4444', font: { size: 9, weight: 'bold' } },
+                                ticks: { color: '#ef4444', font: { size: 9 } },
+                                grid: { color: '#f1f5f9' }
+                            },
+                            yRisk: {
+                                type: 'linear',
+                                position: 'right',
+                                title: { display: true, text: '위험 지수 (%)', color: '#8b5cf6', font: { size: 9, weight: 'bold' } },
+                                ticks: { color: '#8b5cf6', font: { size: 9 } },
+                                grid: { display: false }
+                            }
+                        }
+                    }
+                });
+            } else {
+                const clim = climateAverages[selectedMonth];
+                let labels = [];
+                let data = [];
+                
+                let minX = clim.avgMax - 3.5 * clim.stdDev;
+                let maxX = clim.avgMax + 3.5 * clim.stdDev;
+                let step = (maxX - minX) / 30;
+                
+                let todayVal = centerConfig.maxTemp;
+                
+                for(let i=0; i<=30; i++) {
+                    let currX = minX + i * step;
+                    labels.push(currX.toFixed(1));
+                    let pdf = (1.0 / (clim.stdDev * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * Math.pow((currX - clim.avgMax)/clim.stdDev, 2));
+                    data.push(pdf);
+                }
+                
+                if(normalChartInstance) normalChartInstance.destroy();
+                
+                const ctx = document.getElementById('normalChart').getContext('2d');
+                normalChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: '발생 빈도 밀도',
+                            data: data,
+                            borderColor: '#3b82f6',
+                            borderWidth: 2,
+                            backgroundColor: 'rgba(59, 130, 246, 0.06)',
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            annotation: {
+                                annotations: {
+                                    line1: {
+                                        type: 'line',
+                                        xMin: todayVal.toFixed(1),
+                                        xMax: todayVal.toFixed(1),
+                                        borderColor: '#ef4444',
+                                        borderWidth: 2,
+                                        label: {
+                                            display: true,
+                                            content: `오늘 기온 (${todayVal}°C)`,
+                                            position: 'top',
+                                            font: { size: 9 }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { ticks: { font: { size: 8 }, maxTicksLimit: 7 }, grid: { display: false } },
+                            y: { display: false }
+                        }
+                    }
+                });
+            }
+        }
+
+        window.onload = function() {
+            initSelectors();
+            selectCalendarDay(14);
+        }
+    </script>
+</body>
+</html>
